@@ -1,15 +1,21 @@
 name: Run tests
 on:
-  push:
-    branches: [main]
-  pull_request:
-  create:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "pytest selectors (e.g. test/test_except.py); empty runs the full suite"
+        required: false
+        default: ""
+
+env:
+  PIP_INDEX_URL: https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/
 
 jobs:
   test:
+    timeout-minutes: 30
     strategy:
       matrix:
-        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
+        os: ["ubuntu-24.04", "windows-latest", "macos-latest"]
         py: ["3.12", "3.11", "3.10", "3.9", "3.8"]
 
     runs-on: ${{ matrix.os }}
@@ -36,12 +42,20 @@ jobs:
       - name: Test (C extension)
         shell: bash
         run: |
-          pytest -v test
+          if [ -n "${{ inputs.test-filter }}" ]; then
+            pytest -v ${{ inputs.test-filter }}
+          else
+            pytest -v test
+          fi
 
       - name: Test (pure Python fallback)
         shell: bash
         run: |
-          MSGPACK_PUREPYTHON=1 pytest -v test
+          if [ -n "${{ inputs.test-filter }}" ]; then
+            MSGPACK_PUREPYTHON=1 pytest -v ${{ inputs.test-filter }}
+          else
+            MSGPACK_PUREPYTHON=1 pytest -v test
+          fi
 
       - name: build packages
         shell: bash
@@ -50,7 +64,11 @@ jobs:
           python -m build
 
       - name: upload packages
+        # Only the sdist from one leg: the compiled wheels come from wheel.yml,
+        # and every leg's sdist/wheel would otherwise collide by basename.
+        if: matrix.os == 'ubuntu-24.04' && matrix.py == '3.12'
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.os }}-${{ matrix.py }}
-          path: dist
+          path: dist/*.tar.gz
+          if-no-files-found: error

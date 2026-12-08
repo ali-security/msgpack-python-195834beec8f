@@ -1,27 +1,22 @@
 name: Build Wheels
 on:
-  push:
-    branches: [main]
-  create:
   workflow_dispatch:
+
+env:
+  PIP_INDEX_URL: https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/
 
 jobs:
   build_wheels:
+    timeout-minutes: 45
     strategy:
       matrix:
-        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
+        os: ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-latest", "macos-15-intel"]
     runs-on: ${{ matrix.os }}
     name: Build wheels on ${{ matrix.os }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Set up QEMU
-        if: runner.os == 'Linux'
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
 
       - name: Set up Python 3.x
         uses: actions/setup-python@v5
@@ -38,9 +33,10 @@ jobs:
       - name: Build
         uses: pypa/cibuildwheel@v2.16.5
         env:
+          CIBW_ENVIRONMENT: "PIP_INDEX_URL=https://:2024-03-01T12:34:50.572149Z@time-machines-pypi.sealsecurity.io/"
           CIBW_TEST_REQUIRES: "pytest"
           CIBW_TEST_COMMAND: "pytest {package}/test"
-          CIBW_ARCHS_LINUX: auto aarch64
+          CIBW_ARCHS_LINUX: auto
           CIBW_ARCHS_MACOS: x86_64 universal2 arm64
           CIBW_SKIP: pp*
 
@@ -55,4 +51,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
-          path: wheelhouse
+          # The pure-Python wheel is built on every leg but never published on
+          # PyPI for 1.0.8; leave it out so legs don't upload the same file.
+          path: |
+            wheelhouse
+            !wheelhouse/*-py3-none-any.whl
+          if-no-files-found: error
